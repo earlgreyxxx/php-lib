@@ -82,6 +82,14 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
     return $this;
   }
 
+  // using at offsetSet(),must be derivered.
+  protected function createRowInstance(?mixed $init = null,bool $init_is_hash = false)
+  {
+    $pdo = $this->getHandle();
+    $table = $this->getTable();
+    return new DatabaseRow($pdo,$table,$init,$init_is_hash);
+  }
+
   private ?PDOStatement $sth = null;
   protected function getStatementHandle() : PDOStatement|false
   {
@@ -115,6 +123,14 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
   {
     $this->returnStdObject = false;
     return $this;
+  }
+  public function isReturnStdObject() : bool
+  {
+    return $this->returnStdObject;
+  }
+  public function isReturnRowObject() : bool
+  {
+    return !$this->returnStdObject;
   }
 
   // select => generator
@@ -224,13 +240,7 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
     return $rv;
   }
 
-  protected function createRowInstance(?mixed $init = null,bool $init_is_hash = false)
-  {
-    $pdo = $this->getHandle();
-    $table = $this->getTable();
-    return new DatabaseRow($pdo,$table,$init,$init_is_hash);
-  }
-  
+  // reference implement
   public function offsetSet(mixed $offset,mixed $value) : void
   {
     if (!is_array($value))
