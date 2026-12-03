@@ -223,10 +223,49 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
 
     return $rv;
   }
+
+  protected function createRowInstance(?mixed $init = null,bool $init_is_hash = false)
+  {
+    $pdo = $this->getHandle();
+    $table = $this->getTable();
+    return new DatabaseRow($pdo,$table,$init,$init_is_hash);
+  }
   
   public function offsetSet(mixed $offset,mixed $value) : void
   {
-    throw new RuntimeException(_('can not set to this object'));
+    if (!is_array($value))
+      throw new InvalidArgumentException('value requires type of array');
+
+    $pdo = $this->getHandle();
+    $table = $this->getTable();
+    $columns = $pdo->getColumns($table);
+
+    $changes = [];
+    foreach ($value as $k => $v)
+    {
+      if (false === ($columns[$k] ?? false))
+        continue;
+    }
+
+    $obj = $this[$offset];
+    $pk = $columns[0];
+
+    $instance = $this->createRowInstance($obj ? $obj->$pk : null);
+    try
+    {
+      $this->beginTransaction();
+      if (count($changes))
+      {
+        foreach ($changes as $c => $v)
+          $instance->$c = $v;
+        $instance->save(array_keys($changes));
+      }
+      $this->commit();
+    }
+    catch (Exception $e)
+    {
+      $this->rollBack();
+    }
   }
 
   public function offsetUnset(mixed $offset) : void
