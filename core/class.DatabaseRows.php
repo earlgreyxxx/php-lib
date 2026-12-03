@@ -212,7 +212,10 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
       $pdo->quoteColumns($this->getIdColumn()),
       is_int($offset) ? $offset : $pdo->quote($offset)
     );
-    return 0 < DB::Count($pdo,$this->getTable(),'*',$condition);
+    $sth = $this->getDB(true)->columns('COUNT(*)',true)->where($condition)->query();
+    $count = $sth->fetchColumn();
+    $sth->closeCursor();
+    return 0 < $count;
   }
 
   public function offsetGet(mixed $offset) : mixed
@@ -226,12 +229,12 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
       is_int($offset) ? $offset : $pdo->quote($offset)
     );
 
-    $sth = DB::CreateInstance($pdo)->select()->from($this->getTable())->where($condition)->query();
+    $sth = $this->getDB(true)->where($condition)->query();
     $rv = $sth->fetch(PDO::FETCH_OBJ);
     $sth->closeCursor();
     $sth = null;
 
-    if(!$this->returnStdObject)
+    if($this->isReturnRowObject())
     {
       $makeInstance = $this->getRowClass();
       $rv = call_user_func($makeInstance,$rv);
