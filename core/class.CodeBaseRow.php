@@ -9,7 +9,7 @@
 ******************************************************************************/
 class CodeBaseRow extends DatabaseRow
 {
-  private function _imp_load_from_pk_or_code($id)
+  private function _imp_load_from_pk_or_code(int|string $id)
   {
     if(!is_numeric($id))
       throw new RuntimeException(_('invalid key was given'));
@@ -38,7 +38,7 @@ class CodeBaseRow extends DatabaseRow
       throw new RuntimeException(_('invalid parameter was given'));
     }
 
-    $db = $this->getDB()->where($condition);
+    $db = $this->getDB(true)->where($condition);
 
     if(false === ($sth = $db->select()->query()))
     {
@@ -49,7 +49,7 @@ class CodeBaseRow extends DatabaseRow
 
     if(false === ($row = $sth->fetch(PDO::FETCH_OBJ)))
     {
-      $this->row = [];
+      $this->row = (object)[];
       $this->exists(false);
       return false;
     }
@@ -60,21 +60,24 @@ class CodeBaseRow extends DatabaseRow
     return true;
   }
 
-  public function load($uniq_key)
+  //public function load($uniq_key)
+  public function load(int $uniq_column_value) : bool
   {
     $rv = false;
     $row = $this->get();
     if($row)
-      return $row;
+      return false;
 
-    return $this->_imp_load_from_pk_or_code($uniq_key);
+    return $this->_imp_load_from_pk_or_code($uniq_column_value);
   }
 
-  public function __construct(PDOExtension $pdo,$table,$uniqkey = null)
+  public function __construct(PDOExtension $pdo,string $table,mixed $init = null,bool $init_is_hash = false)
   {
-    if($uniqkey === null)
-      $uniqkey = array_fill(0,count($pdo->getColumns($table)) - 1,null);
-
-    parent::__construct($pdo,$table,$uniqkey);
+    if($init === null)
+    {
+      $init = array_fill(0, count($pdo->getColumns($table)) - 1, null);
+      $init_is_hash = false;
+    }
+    parent::__construct($pdo,$table,$init,$init_is_hash);
   }
 }

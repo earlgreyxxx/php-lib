@@ -57,13 +57,21 @@ abstract class DatabaseTable
     $this->table = $table;
   }
 
-  private DB $db;
+  // DB instance for select query table
+  // if $useDB is true, return clone of custom select query.
+  // if $useDB is false, return simple $this->table select query.
+  private ?DB $db = null;
   protected function getDB(bool $useDB = false) : DB
   {
     if($useDB)
+    {
+      if($this->db === null)
+        throw new RuntimeException(_('require DB instance, should be call static::setDB(...)'));
+
       return clone $this->db;
-    else
-      return DB::CreateInstance($this->getHandle())->select()->from($this->getTable());
+    }
+
+    return DB::CreateInstance($this->getHandle())->select()->from($this->getTable());
   }
   protected function setDB(DB $db) : static
   {
@@ -79,6 +87,7 @@ abstract class DatabaseTable
 
     $columns = $this->columns;
 
+    // remove id column
     if($shift)
       array_shift($columns);
 

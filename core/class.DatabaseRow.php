@@ -58,7 +58,6 @@ class DatabaseRow extends DatabaseTable
   {
     if(is_array($obj))
     {
-      $pdo = $this->getHandle();
       $columns = $this->getColumns();
 
       if($array_is_hash === true)
@@ -255,7 +254,7 @@ class DatabaseRow extends DatabaseTable
       throw new RuntimeException(_('invalid argument type'));
     }
 
-    $db = $this->getDB()->where(sprintf($fmt,$pdo->quoteColumns($uniq_columnname),$columnvalue));
+    $db = $this->getDB(true)->where(sprintf($fmt,$pdo->quoteColumns($uniq_columnname),$columnvalue));
 
     if(false === ($sth = $db->select()->query()))
     {
@@ -280,7 +279,7 @@ class DatabaseRow extends DatabaseTable
   protected function _imp_load_with_conditions(array $cv) : bool
   {
     $pdo = $this->getHandle();
-    $db = $this->getDB();
+    $db = $this->getDB(true);
     
     foreach($cv as $columnname => $value)
     {
@@ -328,84 +327,114 @@ class DatabaseRow extends DatabaseTable
   }
 
   // fetch from db
-  public function fetch(array $conditions) : bool
+  public function fetch(array $conditions,?Exception &$e = null) : bool
   {
-    return $this->_imp_load_with_conditions($conditions);
+    try {
+      $rv = $this->_imp_load_with_conditions($conditions);
+    } catch(Exception $e) {
+      $rv = false;
+      $exception = $e;
+    }
+
+    return $rv;
   }
 
   // load from db
   // if already exists $this->row , return it.
-  public function load(int $uniq_column_value) : bool
+  public function load(int $uniq_column_value,?Exception &$exception = null) : bool
   {
-    if($this->exists())
-      throw new RuntimeException(_('already loaded'));
+    try {
+      if($this->exists())
+        throw new RuntimeException(_('already loaded'));
+
+      $rv = $this->_imp_load_from_pk($uniq_column_value);
+    } catch(Exception $e) {
+      $rv = false;
+      $exception = $e;
+    }
     
-    return $this->_imp_load_from_pk($uniq_column_value);
+    return $rv;
   }
 
   // update to db
-  public function save(?array $columns = null) : string|bool
+  public function save(?array $columns = null,?Exception &$exception = null) : string|bool
   {
     $id = $this->getIdColumn();
     if($columns === null)
       $columns = array_keys($this->columnChanged);
 
-    if(empty($this->row->$id))
-    {
-      if(false !== ($rv = $this->insert()))
+    try {
+      if(empty($this->row->$id))
       {
-        $this->row->$id = $rv;
-        $this->exists(true);
+        if(false !== ($rv = $this->insert()))
+        {
+          $this->row->$id = $rv;
+          $this->exists(true);
+        }
       }
-    }
-    else
-    { 
-      $rv = $this->update($columns);
-    }
+      else
+      { 
+        $rv = $this->update($columns);
+      }
 
-    // clear
-    $this->columnChanged = [];
+      // clear
+      $this->columnChanged = [];
+    } catch (Exception $e) {
+      $rv = false;
+      $exception = $e;
+    }
 
     return $rv;
   }
 
-  public function delete() : bool
+  public function delete(?Exception &$exception = null) : bool
   {
     $pdo = $this->getHandle();
     $table = $this->getTable();
-    $columns = $this->getColumns();
     $idname = $this->getIdColumn();
 
-    if(empty($this->{$idname}) || !$this->exists())
-      throw new RuntimeException(_('delete requires ID value and exist record.'));
+    try {
+      if(empty($this->{$idname}) || !$this->exists())
+        throw new RuntimeException(_('delete requires ID value and exist record.'));
 
-    $sth =
-      DB::CreateInstance($pdo)
-        ->delete()
-        ->from($table)
-        ->where([$idname => '?'])
-        ->prepare();
+      $sth =
+        DB::CreateInstance($pdo)
+          ->delete()
+          ->from($table)
+          ->where([$idname => '?'])
+          ->prepare();
 
-    $rv = false;
-    if($sth !== false && $sth->bindValue(1,$this->{$idname},PDO::PARAM_INT))
-      $rv = $sth->execute();
+      $rv = false;
+      if($sth !== false && $sth->bindValue(1,$this->{$idname},PDO::PARAM_INT))
+        $rv = $sth->execute();
 
-    if($rv === true)
-    {
-      $this->exists(false);
-      $this->{$idname} = null;
-      $this->columnChanged = [];
+      if($rv === true)
+      {
+        $this->exists(false);
+        $this->{$idname} = null;
+        $this->columnChanged = [];
+      }
+    } catch(Exception $e) {
+      $rv = false;
+      $exception = $e;
     }
     
     return $rv;
   }
 
-  public function fill(string $uniq_column,mixed $value) : bool
+  public function fill(string $uniq_column,mixed $value,?Exception &$exception = null) : bool
   {
-    if(empty($uniq_column) || empty($value))
-      return false;
+    try {
+      if(empty($uniq_column) || empty($value))
+        throw new InvalidArgumentException(_('invalid value was given'));
 
-    return $this->_imp_load_from_uniq($uniq_column,$value);
+      $rv = $this->_imp_load_from_uniq($uniq_column,$value);
+    } catch(Exception $e) {
+      $rv = false;
+      $exception = $e;
+    }
+
+    return $rv;
   }
 
   public function toFormData() : array|false
@@ -462,4 +491,30 @@ class DatabaseRow extends DatabaseTable
     throw new RuntimeException(_('can not unset property'));
   }
 
+  // properties
+  public function entries() : Generator
+  {
+    foreach($this->getColumns() as $column)
+    {
+      $value = $this->$column;
+      yield [$column,$value];
+    }
+  }
+
+  public function fromEntries(array ...$entries) : static
+  {
+    $columns = $this->getColumns(true);
+    $hash = array_combine($columns,array_fill(0,count($columns),true));
+    $init = [];
+    foreach($entries as $entry)
+      if($hash[$entry[0]] ?? false)
+        $init[$entry[0]] = $entry[1];
+
+    return new static(
+      $this->getHandle(),
+      $this->getTable(),
+      $init,
+      true
+    );
+  }
 }

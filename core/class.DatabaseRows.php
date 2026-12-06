@@ -65,25 +65,25 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
     return $this;
   }
 
-  private mixed $rowClass = null;
-  protected function getRowClass() : callable
+  private ?Closure $rowClass = null;
+  protected function getRowClass() : ?callable
   {
     if(!$this->rowClass)
-      $this->rowClass = fn($param) => null;
+      return null;
 
-    if(is_callable($this->rowClass))
+    if(!is_callable($this->rowClass))
       throw new RuntimeException(_('rowClass must be type of callable'));
 
     return $this->rowClass;
   }
   protected function setRowClass(callable $makeInstance) : static
   {
-    $this->rowClass = $makeInstance;
+    $this->rowClass = Closure::fromCallable($makeInstance);
     return $this;
   }
 
   // using at offsetSet(),must be derivered.
-  protected function createRowInstance(?mixed $init = null,bool $init_is_hash = false)
+  protected function createRowInstance(mixed $init = null,bool $init_is_hash = false)
   {
     $pdo = $this->getHandle();
     $table = $this->getTable();
@@ -144,7 +144,7 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
     return $this->createGenerator(false,$conditions, $limit,$offset,$orderbies,$columns,$quotedColumn);
   }
 
-  private function createGenerator(bool $useDB,mixed $conditions,int $limit,int $offset,?array $orderbies,?array $columns,bool $quotedColumn) : Generator
+  private function createGenerator(bool $useDB,mixed $conditions = null,int $limit = 0,int $offset = 0,?array $orderbies = null,?array $columns = null,bool $quotedColumn = false) : Generator
   {
     $pdoex = $this->getHandle();
     $db = $this->getDB($useDB);
@@ -189,9 +189,9 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
   }
 
   // returns generator of all rows
-  public function rows() : Generator
+  public function rows($useDB = false) : Generator
   {
-    return $this->getGenerator();
+    return $this->createGenerator($useDB);
   }
 
   /***************************************************************
@@ -237,7 +237,7 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
     if($this->isReturnRowObject())
     {
       $makeInstance = $this->getRowClass();
-      $rv = call_user_func($makeInstance,$rv);
+      $rv = $makeInstance ? $makeInstance($rv) : $this->createRowInstance($rv);
     }
 
     return $rv;
@@ -260,10 +260,14 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
         continue;
     }
 
-    $obj = $this[$offset];
-    $pk = $columns[0];
+    $init = null;
+    if($obj = $this[$offset])
+    {
+      $pk = $this->getIdColumn();
+      $init = $obj->$pk;
+    }
 
-    $instance = $this->createRowInstance($obj ? $obj->$pk : null);
+    $instance = $this->createRowInstance($init);
     try
     {
       $this->beginTransaction();
@@ -299,7 +303,7 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
   ***************************************************************/
   public function rewind() : void
   {
-    $db = $this->getDB();
+    $db = $this->getDB(true);
     if($condition = $this->getCondition())
       $db->where($condition);
 
@@ -323,7 +327,7 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
       return $this->row;
     
     $makeInstance = $this->getRowClass();
-    return call_user_func($makeInstance,$this->row);
+    return $makeInstance ? $makeInstance($this->row) : $this->createRowInstance($this->row);
   }
 
   public function key() : mixed
@@ -348,7 +352,7 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
     $pdo = $this->getHandle();
     $condition = $this->getCondition();
     $db = 
-      $this->getDB()
+      $this->getDB(true)
         ->columns(sprintf('COUNT(%s)',$pdo->quoteColumns($this->getIdColumn())),true)
         ->where($condition);
 
