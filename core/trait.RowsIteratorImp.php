@@ -36,7 +36,7 @@ trait RowsIteratorImp
     }
     else
     {
-      if(!isset($rv) && isset($options['empty']))
+      if((!isset($rv) || $rv === '') && isset($options['empty']))
         $rv = $options['empty'];
 
       if(is_array($rv))

@@ -184,7 +184,7 @@ class DatabaseRow extends DatabaseTable
     $def_columns = $this->getColumns();
     $idname = $this->getIdColumn();
 
-    if(empty($this->{$idname}) || !$this->exists())
+    if(empty($this->$idname) || !$this->exists())
       throw new RuntimeException(_('update requires ID value and exist record.'));
 
     $isEmpty = false;

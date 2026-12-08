@@ -230,7 +230,9 @@ class DatabaseRows extends DatabaseTable implements Iterator,ArrayAccess,Countab
     );
 
     $sth = $this->getDB(true)->where($condition)->query();
-    $rv = $sth->fetch(PDO::FETCH_OBJ);
+    if(false === ($rv = $sth->fetch(PDO::FETCH_OBJ)))
+      $rv = null;
+
     $sth->closeCursor();
     $sth = null;
 
